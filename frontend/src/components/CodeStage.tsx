@@ -4,6 +4,7 @@ import type { StepEvent } from '../types'
 
 interface Props {
   code: string
+  language: string
   currentLine: number | null
   eventKind: StepEvent | null
   zoom: number
@@ -11,21 +12,21 @@ interface Props {
 
 /** staying.fun-style stage: the code itself, rendered large, with an
  * overlay highlight gliding over the executing line. */
-export default function CodeStage({ code, currentLine, eventKind, zoom }: Props) {
+export default function CodeStage({ code, language, currentLine, eventKind, zoom }: Props) {
   const [lines, setLines] = useState<string[]>([])
   const lineRefs = useRef<(HTMLDivElement | null)[]>([])
 
   useEffect(() => {
     let cancelled = false
     loader.init().then((monaco) => {
-      monaco.editor.colorize(code, 'java', { tabSize: 4 }).then((html: string) => {
+      monaco.editor.colorize(code, language, { tabSize: 4 }).then((html: string) => {
         if (!cancelled) setLines(html.split(/<br\/?>/))
       })
     })
     return () => {
       cancelled = true
     }
-  }, [code])
+  }, [code, language])
 
   useEffect(() => {
     if (currentLine == null) return

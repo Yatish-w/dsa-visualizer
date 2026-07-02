@@ -1,4 +1,5 @@
 import Editor from '@monaco-editor/react'
+import { EXAMPLES, type Example, type Lang } from '../samples'
 
 interface Props {
   speed: number
@@ -7,8 +8,11 @@ interface Props {
   setZoom: (z: number) => void
   stepIdx: number
   stepCount: number
+  language: Lang
+  setLanguage: (l: Lang) => void
   code: string
   setCode: (c: string) => void
+  onLoadExample: (ex: Example) => void
   stepCap: number
   setStepCap: (n: number) => void
   timeoutS: number
@@ -19,9 +23,12 @@ interface Props {
 
 export default function Sidebar(props: Props) {
   const {
-    speed, setSpeed, zoom, setZoom, stepIdx, stepCount,
-    code, setCode, stepCap, setStepCap, timeoutS, setTimeoutS, onRun, loading,
+    speed, setSpeed, zoom, setZoom, stepIdx, stepCount, language, setLanguage,
+    code, setCode, onLoadExample, stepCap, setStepCap, timeoutS, setTimeoutS, onRun, loading,
   } = props
+
+  const patterns = [...new Set(EXAMPLES.map((e) => e.pattern))]
+
   return (
     <div className="sidebar">
       <div className="side-card">
@@ -52,18 +59,52 @@ export default function Sidebar(props: Props) {
           <span className="side-dim"> / {stepCount === 0 ? '–' : stepCount}</span>
         </span>
       </div>
+      <div className="side-card">
+        <div className="side-row">
+          <span>Patterns</span>
+          <span className="side-dim">{EXAMPLES.length} examples</span>
+        </div>
+        <select
+          className="example-select"
+          value=""
+          onChange={(e) => {
+            const ex = EXAMPLES.find((x) => x.name === e.target.value)
+            if (ex) onLoadExample(ex)
+          }}
+        >
+          <option value="" disabled>
+            load a pattern example…
+          </option>
+          {patterns.map((p) => (
+            <optgroup key={p} label={p}>
+              {EXAMPLES.filter((e) => e.pattern === p).map((e) => (
+                <option key={e.name} value={e.name}>
+                  {e.name} · {e.language}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
       <div className="side-card side-config">
         <div className="side-heading">Configuration</div>
         <div className="side-label">Code Language</div>
         <div className="lang-tabs">
-          <span className="lang-tab lang-active">java</span>
-          <span className="lang-tab lang-dim">python (later)</span>
+          {(['java', 'python'] as Lang[]).map((l) => (
+            <button
+              key={l}
+              className={`lang-tab ${language === l ? 'lang-active' : 'lang-dim'}`}
+              onClick={() => setLanguage(l)}
+            >
+              {l}
+            </button>
+          ))}
         </div>
         <div className="side-label">Code</div>
         <div className="side-editor">
           <Editor
             height="100%"
-            language="java"
+            language={language}
             theme="vs-dark"
             value={code}
             onChange={(v) => setCode(v ?? '')}

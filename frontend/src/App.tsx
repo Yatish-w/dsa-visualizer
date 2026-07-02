@@ -5,12 +5,18 @@ import Canvas from './components/canvas/Canvas'
 import Sidebar from './components/Sidebar'
 import TransportBar from './components/TransportBar'
 import { requestTrace } from './api'
-import { DEFAULT_CODE } from './samples'
+import { DEFAULT_CODE, type Example, type Lang } from './samples'
 import type { TraceResponse } from './types'
 
 export default function App() {
-  const [code, setCode] = useState(DEFAULT_CODE)
-  const [stagedCode, setStagedCode] = useState(DEFAULT_CODE) // the code the trace belongs to
+  const [language, setLanguage] = useState<Lang>('python')
+  const [codeByLang, setCodeByLang] = useState<Record<Lang, string>>({ ...DEFAULT_CODE })
+  const code = codeByLang[language]
+  const setCode = (c: string) => setCodeByLang((prev) => ({ ...prev, [language]: c }))
+  const [staged, setStaged] = useState<{ code: string; language: Lang }>({
+    code: DEFAULT_CODE.python,
+    language: 'python',
+  }) // the code the trace belongs to
   const [trace, setTrace] = useState<TraceResponse | null>(null)
   const [idx, setIdx] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -30,16 +36,21 @@ export default function App() {
     setPlaying(false)
     setFetchError(null)
     try {
-      const t = await requestTrace(code, stepCap, timeoutS)
+      const t = await requestTrace(code, language, stepCap, timeoutS)
       setTrace(t)
-      setStagedCode(code)
+      setStaged({ code, language })
       setIdx(0)
     } catch (e) {
       setFetchError(e instanceof Error ? e.message : String(e))
     } finally {
       setLoading(false)
     }
-  }, [code, stepCap, timeoutS])
+  }, [code, language, stepCap, timeoutS])
+
+  const loadExample = useCallback((ex: Example) => {
+    setLanguage(ex.language)
+    setCodeByLang((prev) => ({ ...prev, [ex.language]: ex.code }))
+  }, [])
 
   useEffect(() => {
     if (!playing) return
@@ -113,7 +124,8 @@ export default function App() {
           <div className="stage">
             <div className="stage-scroll">
               <CodeStage
-                code={stagedCode}
+                code={staged.code}
+                language={staged.language}
                 currentLine={step?.line ?? null}
                 eventKind={step?.event ?? null}
                 zoom={zoom}
@@ -150,8 +162,11 @@ export default function App() {
           setZoom={setZoom}
           stepIdx={idx}
           stepCount={steps.length}
+          language={language}
+          setLanguage={setLanguage}
           code={code}
           setCode={setCode}
+          onLoadExample={loadExample}
           stepCap={stepCap}
           setStepCap={setStepCap}
           timeoutS={timeoutS}

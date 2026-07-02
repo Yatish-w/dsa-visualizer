@@ -14,12 +14,14 @@ function Pill({
   hot,
   stepNo,
   sub,
+  marker,
 }: {
   name?: string
   value: string
   hot: boolean
   stepNo: number
   sub?: string
+  marker?: string
 }) {
   return (
     <div className="pillbox">
@@ -28,8 +30,25 @@ function Pill({
         {value}
       </div>
       {sub != null && <div className="pill-sub">{sub}</div>}
+      {marker != null && (
+        <div key={`m-${marker}`} className="pill-marker">
+          ↑ {marker}
+        </div>
+      )}
     </div>
   )
+}
+
+/** Names that plausibly index into an array — keeps `best`/`sum`-style ints from
+ * being drawn as pointers just because their value is in range. */
+const INDEX_NAMES = new Set([
+  'i', 'j', 'k', 'l', 'r', 'p', 'q', 'lo', 'hi', 'mid', 'low', 'high',
+  'left', 'right', 'start', 'end', 'fast', 'slow', 'pos', 'idx', 'cur', 'curr',
+])
+
+function isIndexName(name: string): boolean {
+  const n = name.toLowerCase()
+  return INDEX_NAMES.has(n) || n.endsWith('idx') || n.endsWith('ptr') || n.endsWith('pointer')
 }
 
 function cellText(v: Value, heap: Heap): string {
@@ -49,6 +68,7 @@ function PillRow({
   stepNo,
   cls,
   vertical,
+  pointers,
 }: {
   name: string
   items: Value[]
@@ -57,6 +77,7 @@ function PillRow({
   stepNo: number
   cls: string
   vertical?: boolean
+  pointers?: Map<number, string[]>
 }) {
   return (
     <div className="pillrow-block">
@@ -69,12 +90,36 @@ function PillRow({
         <div className={vertical ? 'pillcol' : 'pillrow'}>
           {items.map((v, i) => {
             const changed = prevItems ? !sameValue(v, prevItems[i]) : false
-            return <Pill key={i} value={cellText(v, heap)} hot={changed} stepNo={stepNo} sub={String(i)} />
+            const marker = pointers?.get(i)?.join(' ')
+            return (
+              <Pill
+                key={i}
+                value={cellText(v, heap)}
+                hot={changed}
+                stepNo={stepNo}
+                sub={String(i)}
+                marker={marker}
+              />
+            )
           })}
         </div>
       )}
     </div>
   )
+}
+
+/** Map index-like int locals (l, r, mid, i…) onto the cells they point at. */
+function indexPointers(entries: [string, Value][], arrayName: string, length: number): Map<number, string[]> {
+  const pointers = new Map<number, string[]>()
+  for (const [name, v] of entries) {
+    if (name === arrayName || v.k !== 'prim' || typeof v.v !== 'number') continue
+    if (!Number.isInteger(v.v) || v.v < 0 || v.v >= length) continue
+    if (!isIndexName(name)) continue
+    const list = pointers.get(v.v) ?? []
+    list.push(name)
+    pointers.set(v.v, list)
+  }
+  return pointers
 }
 
 function MapPills({
@@ -201,6 +246,7 @@ export default function FrameCards({ step, prevStep }: Props) {
                     heap={heap}
                     stepNo={stepNo}
                     cls={obj.class}
+                    pointers={indexPointers(entries, name, obj.items.length)}
                   />,
                 )
               }

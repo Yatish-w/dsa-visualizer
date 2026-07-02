@@ -1,18 +1,21 @@
 # DSA Visualizer
 
-Personal web app for visualizing **Java** code execution step-by-step (Python Tutor style),
-built for practicing LeetCode/DSA problems locally.
+Personal web app for visualizing **Java and Python** code execution step-by-step
+(staying.fun style), built for practicing LeetCode/NeetCode problems locally.
 
-Paste Java code → Run & Visualize → step through every line with the call stack, local
-variables, and live diagrams of arrays, linked lists, trees, stacks, and hashmaps.
+Paste code (or load a pattern example) → OK → step through every line with nested scope
+cards, value pills that flash on change, pointer markers under array cells (`l`/`r`/`mid`),
+and live diagrams of linked lists and trees. Java traces via JDI; Python via sys.settrace —
+both emit the same step schema.
 
 ## Architecture
 
 ```
 frontend/   React + TypeScript + Monaco (Vite dev server on :5173, proxies /api → :8000)
 backend/
-  app/      FastAPI: POST /api/trace — javac compile → run tracer → assemble JSON
+  app/      FastAPI: POST /api/trace {code, language} — compile/run tracer → assemble JSON
   tracer/   TraceDriver.java — JDI (com.sun.jdi) tracer, emits NDJSON one line per step
+            py_tracer.py    — sys.settrace tracer, same NDJSON schema
 ```
 
 The tracer launches your compiled class in a **suspended child JVM** via JDI's

@@ -147,6 +147,10 @@ def _assemble(raw_ndjson: str, main_class: str, timed_out: bool, timeout_s: int)
             done = obj
         elif kind == "driverError":
             driver_error = obj.get("message", "unknown driver error")
+        elif kind == "compileError":
+            return {"status": "compile_error",
+                    "error": {"type": "SyntaxError", "message": obj.get("message", "")},
+                    "stdout": "", "steps": [], "step_limit_hit": False}
 
     if driver_error and not steps:
         return {"status": "driver_error",
