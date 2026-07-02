@@ -181,6 +181,16 @@ export default function FrameCards({ step, prevStep }: Props) {
   const changedVars = new Set(step.changed.vars)
   const stepNo = step.step
 
+  // each structured object is drawn fully only in the INNERMOST frame that
+  // references it; outer frames show a small tag (kills the repeated-array noise
+  // in recursion, where every frame shares `result`)
+  const ownerFrame = new Map<number, number>()
+  step.stack.forEach((frame, fi) => {
+    const es: Value[] = [...Object.values(frame.locals)]
+    if (frame.this) es.push(frame.this)
+    for (const v of es) if (isRef(v)) ownerFrame.set(v.id, fi)
+  })
+
   return (
     <div className="frame-cards">
       {step.stack.map((frame, fi) => {
@@ -197,6 +207,17 @@ export default function FrameCards({ step, prevStep }: Props) {
           if (isRef(v)) {
             const obj = heap[String(v.id)]
             const prev = prevHeap[String(v.id)]
+            const ownedHere = ownerFrame.get(v.id) === fi
+            if (
+              !ownedHere &&
+              (obj?.type === 'array' || obj?.type === 'collection' || obj?.type === 'map')
+            ) {
+              // drawn in an inner frame already; just tag it here
+              prims.push(
+                <Pill key={name} name={name} value={`↓ ${obj.class}`} hot={hot} stepNo={stepNo} />,
+              )
+              continue
+            }
             if (obj?.type === 'array') {
               if (name === 'args' && obj.class === 'String[]') continue
               // 2D arrays render as stacked rows
@@ -289,6 +310,27 @@ export default function FrameCards({ step, prevStep }: Props) {
                 <Pill key={name} name={name} value={shortValue(v, heap)} hot={hot} stepNo={stepNo} />,
               )
             }
+          } else if (typeof v.v === 'string' && v.v.length >= 2 && v.v.length <= 40) {
+            // short strings become character pill rows so l/r/i markers land on them
+            const chars: Value[] = [...v.v].map((ch) => ({ k: 'prim', v: ch }))
+            const prevFrame = prevStep?.stack.find((f) => f.id === frame.id)
+            const pv = prevFrame?.locals[name]
+            const prevChars: Value[] | null =
+              pv && pv.k === 'prim' && typeof pv.v === 'string'
+                ? [...pv.v].map((ch) => ({ k: 'prim', v: ch }))
+                : null
+            structures.push(
+              <PillRow
+                key={name}
+                name={name}
+                items={chars}
+                prevItems={prevChars}
+                heap={heap}
+                stepNo={stepNo}
+                cls="str"
+                pointers={indexPointers(entries, name, chars.length)}
+              />,
+            )
           } else {
             prims.push(<Pill key={name} name={name} value={primText(v)} hot={hot} stepNo={stepNo} />)
           }

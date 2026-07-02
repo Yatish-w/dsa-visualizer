@@ -465,6 +465,24 @@ body,
   color: #d0f0d8;
 }
 
+.step-caption {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 62px;
+  max-width: 72%;
+  background: rgba(16, 16, 18, 0.92);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 6px 16px;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  color: #dcdce0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- transport ---------- */
 .transport {
   position: absolute;

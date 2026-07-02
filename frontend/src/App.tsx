@@ -4,8 +4,9 @@ import FrameCards from './components/FrameCards'
 import Canvas from './components/canvas/Canvas'
 import Sidebar from './components/Sidebar'
 import TransportBar from './components/TransportBar'
+import StepCaption from './components/StepCaption'
 import { requestTrace } from './api'
-import { DEFAULT_CODE, type Example, type Lang } from './samples'
+import { DEFAULT_CODE, type Lang } from './samples'
 import type { TraceResponse } from './types'
 
 export default function App() {
@@ -47,10 +48,6 @@ export default function App() {
     }
   }, [code, language, stepCap, timeoutS])
 
-  const loadExample = useCallback((ex: Example) => {
-    setLanguage(ex.language)
-    setCodeByLang((prev) => ({ ...prev, [ex.language]: ex.code }))
-  }, [])
 
   useEffect(() => {
     if (!playing) return
@@ -131,8 +128,8 @@ export default function App() {
                 zoom={zoom}
               />
               <div className="data-lane" style={{ zoom }}>
-                {step && <FrameCards step={step} prevStep={prevStep} />}
                 {step && <Canvas step={step} prevStep={prevStep} animMs={animMs} />}
+                {step && <FrameCards step={step} prevStep={prevStep} />}
                 {!step && (
                   <div className="stage-hint">
                     {trace ? 'no steps captured' : 'press OK in the sidebar to visualize'}
@@ -145,6 +142,7 @@ export default function App() {
                 <pre>{stdoutShown}</pre>
               </div>
             )}
+            {step && <StepCaption step={step} prevStep={prevStep} />}
             <TransportBar
               stepCount={steps.length}
               idx={idx}
@@ -166,7 +164,6 @@ export default function App() {
           setLanguage={setLanguage}
           code={code}
           setCode={setCode}
-          onLoadExample={loadExample}
           stepCap={stepCap}
           setStepCap={setStepCap}
           timeoutS={timeoutS}

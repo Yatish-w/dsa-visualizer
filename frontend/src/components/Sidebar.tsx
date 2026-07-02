@@ -1,5 +1,5 @@
 import Editor from '@monaco-editor/react'
-import { EXAMPLES, type Example, type Lang } from '../samples'
+import type { Lang } from '../samples'
 
 interface Props {
   speed: number
@@ -12,7 +12,6 @@ interface Props {
   setLanguage: (l: Lang) => void
   code: string
   setCode: (c: string) => void
-  onLoadExample: (ex: Example) => void
   stepCap: number
   setStepCap: (n: number) => void
   timeoutS: number
@@ -24,10 +23,8 @@ interface Props {
 export default function Sidebar(props: Props) {
   const {
     speed, setSpeed, zoom, setZoom, stepIdx, stepCount, language, setLanguage,
-    code, setCode, onLoadExample, stepCap, setStepCap, timeoutS, setTimeoutS, onRun, loading,
+    code, setCode, stepCap, setStepCap, timeoutS, setTimeoutS, onRun, loading,
   } = props
-
-  const patterns = [...new Set(EXAMPLES.map((e) => e.pattern))]
 
   return (
     <div className="sidebar">
@@ -58,33 +55,6 @@ export default function Sidebar(props: Props) {
           <span className="side-val side-step">{stepCount === 0 ? '–' : stepIdx + 1}</span>
           <span className="side-dim"> / {stepCount === 0 ? '–' : stepCount}</span>
         </span>
-      </div>
-      <div className="side-card">
-        <div className="side-row">
-          <span>Patterns</span>
-          <span className="side-dim">{EXAMPLES.length} examples</span>
-        </div>
-        <select
-          className="example-select"
-          value=""
-          onChange={(e) => {
-            const ex = EXAMPLES.find((x) => x.name === e.target.value)
-            if (ex) onLoadExample(ex)
-          }}
-        >
-          <option value="" disabled>
-            load a pattern example…
-          </option>
-          {patterns.map((p) => (
-            <optgroup key={p} label={p}>
-              {EXAMPLES.filter((e) => e.pattern === p).map((e) => (
-                <option key={e.name} value={e.name}>
-                  {e.name} · {e.language}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
       </div>
       <div className="side-card side-config">
         <div className="side-heading">Configuration</div>
