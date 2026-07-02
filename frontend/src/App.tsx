@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import CodeEditor from './components/CodeEditor'
-import Controls from './components/Controls'
-import VariablesPanel from './components/VariablesPanel'
-import CallStackPanel from './components/CallStackPanel'
+import { useCallback, useEffect, useState } from 'react'
+import CodeStage from './components/CodeStage'
+import FrameCards from './components/FrameCards'
 import Canvas from './components/canvas/Canvas'
+import Sidebar from './components/Sidebar'
+import TransportBar from './components/TransportBar'
 import { requestTrace } from './api'
 import { DEFAULT_CODE } from './samples'
 import type { TraceResponse } from './types'
 
 export default function App() {
   const [code, setCode] = useState(DEFAULT_CODE)
+  const [stagedCode, setStagedCode] = useState(DEFAULT_CODE) // the code the trace belongs to
   const [trace, setTrace] = useState<TraceResponse | null>(null)
   const [idx, setIdx] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(5)
-  const [selFrame, setSelFrame] = useState<number | null>(null)
+  const [speed, setSpeed] = useState(4)
+  const [zoom, setZoom] = useState(1)
   const [loading, setLoading] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [stepCap, setStepCap] = useState(10000)
@@ -31,8 +32,8 @@ export default function App() {
     try {
       const t = await requestTrace(code, stepCap, timeoutS)
       setTrace(t)
+      setStagedCode(code)
       setIdx(0)
-      setSelFrame(null)
     } catch (e) {
       setFetchError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -40,7 +41,6 @@ export default function App() {
     }
   }, [code, stepCap, timeoutS])
 
-  // playback timer
   useEffect(() => {
     if (!playing) return
     const t = setInterval(() => {
@@ -55,20 +55,11 @@ export default function App() {
     return () => clearInterval(t)
   }, [playing, speed, steps.length])
 
-  // reset frame selection when the step changes
-  const stepRef = useRef(step)
-  useEffect(() => {
-    if (stepRef.current !== step) {
-      stepRef.current = step
-      setSelFrame(null)
-    }
-  }, [step])
-
-  // keyboard stepping (when focus is outside the editor)
+  // keyboard stepping (outside the sidebar editor)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (target.closest('.editor-pane') || target.tagName === 'INPUT') return
+      if (target.closest('.side-editor') || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
       if (e.key === 'ArrowRight') setIdx((i) => Math.min(steps.length - 1, i + 1))
       if (e.key === 'ArrowLeft') setIdx((i) => Math.max(0, i - 1))
       if (e.key === ' ') {
@@ -80,135 +71,94 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [steps.length])
 
-  const stack = step?.stack ?? []
-  const frameIdx = selFrame ?? stack.length - 1
-  const frame = stack[frameIdx] ?? null
-  const changedVars = new Set(step?.changed.vars ?? [])
-  // keep glide animations shorter than the playback interval so they finish between steps
   const animMs = playing ? Math.min(260, Math.floor(750 / speed)) : 260
   const stdoutShown = trace ? trace.stdout.slice(0, step?.stdoutLen ?? 0) : ''
-  const stdoutPending = trace ? trace.stdout.slice(step?.stdoutLen ?? 0) : ''
 
   return (
     <div className="app">
-      <div className="editor-pane">
-        <div className="toolbar">
-          <button className="run-btn" onClick={run} disabled={loading}>
-            {loading ? 'Running…' : '▶ Run & Visualize'}
-          </button>
-          <label>
-            step cap
-            <input
-              type="number"
-              value={stepCap}
-              min={1}
-              max={100000}
-              onChange={(e) => setStepCap(Number(e.target.value) || 10000)}
-            />
-          </label>
-          <label>
-            timeout
-            <input
-              type="number"
-              value={timeoutS}
-              min={1}
-              max={120}
-              onChange={(e) => setTimeoutS(Number(e.target.value) || 20)}
-            />
-            s
-          </label>
-        </div>
-        <div className="editor-host">
-          <CodeEditor
-            code={code}
-            onChange={setCode}
-            currentLine={step?.line ?? null}
-            eventKind={step?.event ?? null}
-          />
-        </div>
-      </div>
+      <header className="topbar">
+        <span className="brand">
+          DSA <span className="brand-dim">Visualizer</span>
+        </span>
+      </header>
 
-      <div className="right-pane">
-        {fetchError && <div className="banner banner-error">backend error: {fetchError}</div>}
-        {trace?.status === 'compile_error' && trace.error && (
-          <div className="banner banner-error">
-            <pre>{trace.error.message}</pre>
-          </div>
-        )}
-        {trace?.status === 'driver_error' && trace.error && (
-          <div className="banner banner-error">tracer error: {trace.error.message}</div>
-        )}
-        {trace?.status === 'ok' && trace.error && (
-          <div className="banner banner-error">
-            {trace.error.type}: {trace.error.message}
-            {trace.error.line != null && ` (line ${trace.error.line})`}
-          </div>
-        )}
-        {trace?.truncated_by === 'step_cap' && (
-          <div className="banner banner-warn">
-            trace truncated at {steps.length} steps — raise the step cap to capture more
-          </div>
-        )}
-        {trace?.truncated_by === 'timeout' && (
-          <div className="banner banner-warn">
-            execution killed after {trace.timeout_s}s — showing the {steps.length} steps captured
-            (a loop body written on a single line produces no line-step events; split it across
-            lines for the step cap to apply)
-          </div>
-        )}
-
-        <Controls
-          stepCount={steps.length}
-          idx={idx}
-          setIdx={setIdx}
-          playing={playing}
-          setPlaying={setPlaying}
-          speed={speed}
-          setSpeed={setSpeed}
-          step={step}
-        />
-
-        <div className="viz-scroll">
-          {step ? (
-            <Canvas step={step} prevStep={prevStep} animMs={animMs} />
-          ) : (
-            <div className="panel-empty">
-              {trace ? 'no steps captured' : 'run some code to see the trace'}
+      <div className="main">
+        <div className="stage-wrap">
+          {fetchError && <div className="banner banner-error">backend error: {fetchError}</div>}
+          {trace?.status === 'compile_error' && trace.error && (
+            <div className="banner banner-error">
+              <pre>{trace.error.message}</pre>
             </div>
           )}
-        </div>
-
-        <div className="bottom-panels">
-          <div className="panel">
-            <div className="panel-title">
-              Variables{frame && stack.length > 1 ? ` — ${frame.function}` : ''}
+          {trace?.status === 'driver_error' && trace.error && (
+            <div className="banner banner-error">tracer error: {trace.error.message}</div>
+          )}
+          {trace?.status === 'ok' && trace.error && (
+            <div className="banner banner-error">
+              {trace.error.type}: {trace.error.message}
+              {trace.error.line != null && ` (line ${trace.error.line})`}
             </div>
-            <VariablesPanel
-              frame={frame}
-              heap={step?.heap ?? {}}
-              changedVars={changedVars}
-              stepNo={step?.step ?? 0}
-            />
-          </div>
-          <div className="panel">
-            <div className="panel-title">Call stack</div>
-            <CallStackPanel
-              stack={stack}
-              heap={step?.heap ?? {}}
-              selected={frameIdx}
-              onSelect={setSelFrame}
-              returnValue={step?.return}
+          )}
+          {trace?.truncated_by === 'step_cap' && (
+            <div className="banner banner-warn">
+              trace truncated at {steps.length} steps — raise the step cap to capture more
+            </div>
+          )}
+          {trace?.truncated_by === 'timeout' && (
+            <div className="banner banner-warn">
+              execution killed after {trace.timeout_s}s — showing the {steps.length} steps captured
+            </div>
+          )}
+
+          <div className="stage">
+            <div className="stage-scroll">
+              <CodeStage
+                code={stagedCode}
+                currentLine={step?.line ?? null}
+                eventKind={step?.event ?? null}
+                zoom={zoom}
+              />
+              <div className="data-lane" style={{ zoom }}>
+                {step && <FrameCards step={step} prevStep={prevStep} />}
+                {step && <Canvas step={step} prevStep={prevStep} animMs={animMs} />}
+                {!step && (
+                  <div className="stage-hint">
+                    {trace ? 'no steps captured' : 'press OK in the sidebar to visualize'}
+                  </div>
+                )}
+              </div>
+            </div>
+            {stdoutShown && (
+              <div className="stage-output">
+                <pre>{stdoutShown}</pre>
+              </div>
+            )}
+            <TransportBar
+              stepCount={steps.length}
+              idx={idx}
+              setIdx={setIdx}
+              playing={playing}
+              setPlaying={setPlaying}
             />
           </div>
         </div>
 
-        <div className="console">
-          <div className="panel-title">Output</div>
-          <pre>
-            <span>{stdoutShown}</span>
-            <span className="stdout-pending">{stdoutPending}</span>
-          </pre>
-        </div>
+        <Sidebar
+          speed={speed}
+          setSpeed={setSpeed}
+          zoom={zoom}
+          setZoom={setZoom}
+          stepIdx={idx}
+          stepCount={steps.length}
+          code={code}
+          setCode={setCode}
+          stepCap={stepCap}
+          setStepCap={setStepCap}
+          timeoutS={timeoutS}
+          setTimeoutS={setTimeoutS}
+          onRun={run}
+          loading={loading}
+        />
       </div>
     </div>
   )

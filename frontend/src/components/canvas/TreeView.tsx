@@ -64,8 +64,12 @@ export default function TreeView({ tree, heap, prevHeap, changedHeap, labelsFor,
                 {labels.join(', ')}
               </text>
             )}
-            <circle
-              r={R}
+            <rect
+              x={-R - 3}
+              y={-R + 2}
+              width={(R + 3) * 2}
+              height={(R - 2) * 2}
+              rx={10}
               className={`node ${changed ? 'node-changed' : ''} ${isNew ? 'node-new' : ''}`}
             />
             <text
