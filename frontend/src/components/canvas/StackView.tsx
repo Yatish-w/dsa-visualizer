@@ -8,11 +8,12 @@ interface Props {
   obj: HeapObject & { type: 'collection' }
   prev?: HeapObject
   heap: Heap
+  stepNo?: number
 }
 
 /** Vertical stack rendering: top element drawn on top.
  * java.util.Stack pushes at the END of its array; ArrayDeque pushes at the HEAD. */
-export default function StackView({ obj, prev, heap }: Props) {
+export default function StackView({ obj, prev, heap, stepNo = 0 }: Props) {
   const topFirst: Value[] =
     obj.class === 'Stack' ? [...obj.elements].reverse() : obj.elements
   const prevTopFirst: Value[] | null =
@@ -44,7 +45,13 @@ export default function StackView({ obj, prev, heap }: Props) {
         return (
           <g key={i} transform={`translate(4, ${16 + i * H})`}>
             <rect width={W} height={H} className={`cell ${changed ? 'cell-changed' : ''}`} />
-            <text x={W / 2} y={H / 2 + 4} textAnchor="middle" className="cell-text">
+            <text
+              key={changed ? `c${stepNo}` : 'c'}
+              x={W / 2}
+              y={H / 2 + 4}
+              textAnchor="middle"
+              className={`cell-text ${changed ? 'cell-pop' : ''}`}
+            >
               {text(v)}
             </text>
             {i === 0 && (

@@ -84,6 +84,8 @@ export default function App() {
   const frameIdx = selFrame ?? stack.length - 1
   const frame = stack[frameIdx] ?? null
   const changedVars = new Set(step?.changed.vars ?? [])
+  // keep glide animations shorter than the playback interval so they finish between steps
+  const animMs = playing ? Math.min(260, Math.floor(750 / speed)) : 260
   const stdoutShown = trace ? trace.stdout.slice(0, step?.stdoutLen ?? 0) : ''
   const stdoutPending = trace ? trace.stdout.slice(step?.stdoutLen ?? 0) : ''
 
@@ -168,7 +170,7 @@ export default function App() {
 
         <div className="viz-scroll">
           {step ? (
-            <Canvas step={step} prevStep={prevStep} />
+            <Canvas step={step} prevStep={prevStep} animMs={animMs} />
           ) : (
             <div className="panel-empty">
               {trace ? 'no steps captured' : 'run some code to see the trace'}
@@ -181,7 +183,12 @@ export default function App() {
             <div className="panel-title">
               Variables{frame && stack.length > 1 ? ` — ${frame.function}` : ''}
             </div>
-            <VariablesPanel frame={frame} heap={step?.heap ?? {}} changedVars={changedVars} />
+            <VariablesPanel
+              frame={frame}
+              heap={step?.heap ?? {}}
+              changedVars={changedVars}
+              stepNo={step?.step ?? 0}
+            />
           </div>
           <div className="panel">
             <div className="panel-title">Call stack</div>

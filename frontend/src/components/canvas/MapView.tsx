@@ -9,9 +9,10 @@ interface Props {
   obj: HeapObject & { type: 'map' }
   prev?: HeapObject
   heap: Heap
+  stepNo?: number
 }
 
-export default function MapView({ obj, prev, heap }: Props) {
+export default function MapView({ obj, prev, heap, stepNo = 0 }: Props) {
   const prevByKey = new Map<string, string>()
   if (prev && prev.type === 'map') {
     for (const [k, v] of prev.entries) prevByKey.set(JSON.stringify(k), JSON.stringify(v))
@@ -34,7 +35,7 @@ export default function MapView({ obj, prev, heap }: Props) {
           (prevByKey.has(kStr) && prevByKey.get(kStr) !== JSON.stringify(v)) || isNew
         const y = 4 + i * (ROW_H + 6)
         return (
-          <g key={i} transform={`translate(4, ${y})`}>
+          <g key={i} transform={`translate(4, ${y})`} className={isNew ? 'row-new' : ''}>
             <rect width={KEY_W} height={ROW_H} rx={4} className="cell cell-key" />
             <text x={KEY_W / 2} y={ROW_H / 2 + 4} textAnchor="middle" className="cell-text">
               {text(k)}
@@ -50,10 +51,11 @@ export default function MapView({ obj, prev, heap }: Props) {
               className={`cell ${changed ? 'cell-changed' : ''}`}
             />
             <text
+              key={changed ? `c${stepNo}` : 'c'}
               x={KEY_W + 22 + VAL_W / 2}
               y={ROW_H / 2 + 4}
               textAnchor="middle"
-              className="cell-text"
+              className={`cell-text ${changed ? 'cell-pop' : ''}`}
             >
               {text(v)}
             </text>

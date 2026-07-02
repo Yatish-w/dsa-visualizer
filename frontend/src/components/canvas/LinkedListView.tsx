@@ -1,41 +1,170 @@
+import { useId } from 'react'
 import type { Heap } from '../../types'
 import type { ListChain } from '../../lib/detect'
-import { isNull, nodeLabel } from '../../lib/values'
-import { isRef } from '../../lib/values'
+import { isNull, isRef, nodeLabel } from '../../lib/values'
 
 const NODE_W = 56
 const NODE_H = 36
-const GAP = 34
+const GAP = 38
+const PITCH_X = NODE_W + GAP
+const LABEL_H = 44
+const ROW_PITCH = LABEL_H + NODE_H + 30
 
 interface Props {
-  chain: ListChain
+  chains: ListChain[] // every chain of one node class, in ONE coordinate space
   heap: Heap
   prevHeap: Heap
   changedHeap: Set<string>
   labelsFor: (id: number) => string[]
+  animMs: number
+  stepNo: number
 }
 
-export default function LinkedListView({ chain, heap, prevHeap, changedHeap, labelsFor }: Props) {
-  const { ids, cyclic, nextField } = chain
-  const anyLabels = ids.some((id) => labelsFor(id).length > 0)
-  const labelH = anyLabels ? 34 : 6
-  const lastObj = ids.length > 0 ? heap[String(ids[ids.length - 1])] : undefined
-  const lastNext = lastObj?.type === 'object' ? lastObj.fields[nextField] : undefined
-  const showNull = !cyclic && isNull(lastNext)
-  const slots = ids.length + (showNull ? 1 : 0)
-  const width = slots * (NODE_W + GAP) + 8
-  const height = labelH + NODE_H + (cyclic ? 34 : 14)
-  const markerId = `ll-arrow-${ids[0] ?? 'x'}`
+/** All chains render in a single SVG so a node that moves between chains
+ * (e.g. from the un-reversed remainder to the reversed prefix) glides there. */
+export default function LinkedListView(props: Props) {
+  const { chains, heap, prevHeap, changedHeap, labelsFor, animMs, stepNo } = props
+  const markerId = useId().replace(/[^a-zA-Z0-9]/g, '') + 'arw'
 
-  const xOf = (i: number) => 4 + i * (NODE_W + GAP)
+  const pos = new Map<number, { x: number; y: number }>()
+  chains.forEach((chain, row) => {
+    chain.ids.forEach((id, i) => {
+      pos.set(id, { x: 4 + i * PITCH_X, y: LABEL_H + row * ROW_PITCH })
+    })
+  })
 
-  // cycle back-edge target
-  let cycleTargetIdx = -1
-  if (cyclic && ids.length > 0) {
-    const lastObj = heap[String(ids[ids.length - 1])]
-    if (lastObj?.type === 'object') {
-      const nv = lastObj.fields[nextField]
-      if (isRef(nv)) cycleTargetIdx = ids.indexOf(nv.id)
+  const maxSlots = Math.max(...chains.map((c) => c.ids.length + 1), 1)
+  const width = maxSlots * PITCH_X + 8
+  const height = chains.length * ROW_PITCH + 4
+  const glide = { transition: `transform ${animMs}ms ease` }
+
+  const nextIdOf = (id: number): number | null => {
+    const obj = heap[String(id)]
+    if (obj?.type !== 'object') return null
+    for (const chain of chains) {
+      if (chain.ids.includes(id)) {
+        const v = obj.fields[chain.nextField]
+        return isRef(v) ? v.id : null
+      }
+    }
+    return null
+  }
+
+  const nodes: React.ReactNode[] = []
+  const edges: React.ReactNode[] = []
+  const labels: React.ReactNode[] = []
+  const nulls: React.ReactNode[] = []
+
+  for (const chain of chains) {
+    chain.ids.forEach((id, i) => {
+      const obj = heap[String(id)]
+      if (obj?.type !== 'object') return
+      const p = pos.get(id)!
+      const changed = changedHeap.has(String(id)) && String(id) in prevHeap
+      const isNew = !(String(id) in prevHeap) && Object.keys(prevHeap).length > 0
+      const text = nodeLabel(obj) ?? obj.class
+
+      nodes.push(
+        <g key={`n${id}`} style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...glide }}>
+          <rect
+            width={NODE_W}
+            height={NODE_H}
+            rx={5}
+            className={`node ${changed ? 'node-changed' : ''} ${isNew ? 'node-new' : ''}`}
+          />
+          <text
+            key={changed ? `t${stepNo}` : 't'}
+            x={NODE_W / 2}
+            y={NODE_H / 2 + 4}
+            textAnchor="middle"
+            className={`cell-text ${changed ? 'cell-pop' : ''}`}
+          >
+            {text}
+          </text>
+        </g>,
+      )
+
+      // outgoing edge
+      const nid = nextIdOf(id)
+      if (nid != null && pos.has(nid)) {
+        const t = pos.get(nid)!
+        const adjacent = t.y === p.y && t.x === p.x + PITCH_X
+        if (adjacent) {
+          edges.push(
+            <g key={`e${id}`} style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...glide }}>
+              <line
+                x1={NODE_W + 2}
+                y1={NODE_H / 2}
+                x2={NODE_W + GAP - 3}
+                y2={NODE_H / 2}
+                className="svg-edge"
+                markerEnd={`url(#${markerId})`}
+              />
+            </g>,
+          )
+        } else {
+          // back-edge (cycle) or cross-chain edge: curved path under the rows
+          const x1 = p.x + NODE_W / 2
+          const y1 = p.y + NODE_H
+          const x2 = t.x + NODE_W / 2
+          const y2 = t.y + NODE_H
+          const dip = Math.max(y1, y2) + 22
+          edges.push(
+            <path
+              key={`e${id}`}
+              d={`M ${x1} ${y1} C ${x1} ${dip}, ${x2} ${dip}, ${x2} ${y2 + 3}`}
+              className="svg-edge svg-cycle"
+              fill="none"
+              markerEnd={`url(#${markerId})`}
+            />,
+          )
+        }
+      } else if (i === chain.ids.length - 1 && !chain.cyclic) {
+        const obj2 = heap[String(id)]
+        const nv = obj2?.type === 'object' ? obj2.fields[chain.nextField] : undefined
+        if (isNull(nv)) {
+          nulls.push(
+            <g key={`z${id}`} style={{ transform: `translate(${p.x}px, ${p.y}px)`, ...glide }}>
+              <line
+                x1={NODE_W + 2}
+                y1={NODE_H / 2}
+                x2={NODE_W + GAP - 3}
+                y2={NODE_H / 2}
+                className="svg-edge"
+                markerEnd={`url(#${markerId})`}
+              />
+              <text x={NODE_W + GAP + 4} y={NODE_H / 2 + 4} className="svg-null">
+                null
+              </text>
+            </g>,
+          )
+        }
+      }
+    })
+  }
+
+  // pointer labels, keyed by NAME so `curr`/`prev` slide from node to node
+  const stackIndex = new Map<number, number>()
+  for (const chain of chains) {
+    for (const id of chain.ids) {
+      for (const label of labelsFor(id)) {
+        const p = pos.get(id)!
+        const lane = stackIndex.get(id) ?? 0
+        stackIndex.set(id, lane + 1)
+        labels.push(
+          <g
+            key={`L${label}`}
+            style={{ transform: `translate(${p.x + NODE_W / 2}px, ${p.y}px)`, ...glide }}
+          >
+            <text x={0} y={-10 - lane * 14} textAnchor="middle" className="svg-pointer">
+              {label}
+            </text>
+            {lane === 0 && (
+              <line x1={0} y1={-7} x2={0} y2={-2} className="svg-pointer-line" markerEnd={`url(#${markerId})`} />
+            )}
+          </g>,
+        )
+      }
     }
   }
 
@@ -46,82 +175,10 @@ export default function LinkedListView({ chain, heap, prevHeap, changedHeap, lab
           <path d="M0,0 L8,4 L0,8 z" className="svg-arrowhead" />
         </marker>
       </defs>
-      {ids.map((id, i) => {
-        const obj = heap[String(id)]
-        if (obj?.type !== 'object') return null
-        const changed = changedHeap.has(String(id)) && String(id) in prevHeap
-        const isNew = !(String(id) in prevHeap) && Object.keys(prevHeap).length > 0
-        const labels = labelsFor(id)
-        const x = xOf(i)
-        return (
-          <g key={id} transform={`translate(${x}, ${labelH})`}>
-            {labels.length > 0 && (
-              <>
-                <text x={NODE_W / 2} y={-20} textAnchor="middle" className="svg-pointer">
-                  {labels.join(', ')}
-                </text>
-                <line
-                  x1={NODE_W / 2}
-                  y1={-16}
-                  x2={NODE_W / 2}
-                  y2={-2}
-                  className="svg-pointer-line"
-                  markerEnd={`url(#${markerId})`}
-                />
-              </>
-            )}
-            <rect
-              width={NODE_W}
-              height={NODE_H}
-              rx={5}
-              className={`node ${changed ? 'node-changed' : ''} ${isNew ? 'node-new' : ''}`}
-            />
-            <text x={NODE_W / 2} y={NODE_H / 2 + 4} textAnchor="middle" className="cell-text">
-              {nodeLabel(obj) ?? obj.class}
-            </text>
-            {i < ids.length - 1 && (
-              <line
-                x1={NODE_W}
-                y1={NODE_H / 2}
-                x2={NODE_W + GAP - 2}
-                y2={NODE_H / 2}
-                className="svg-edge"
-                markerEnd={`url(#${markerId})`}
-              />
-            )}
-            {i === ids.length - 1 && showNull && (
-              <line
-                x1={NODE_W}
-                y1={NODE_H / 2}
-                x2={NODE_W + GAP - 2}
-                y2={NODE_H / 2}
-                className="svg-edge"
-                markerEnd={`url(#${markerId})`}
-              />
-            )}
-          </g>
-        )
-      })}
-      {showNull && (
-        <text
-          x={xOf(ids.length) + 4}
-          y={labelH + NODE_H / 2 + 4}
-          className="svg-null"
-        >
-          null
-        </text>
-      )}
-      {cyclic && cycleTargetIdx >= 0 && (
-        <path
-          d={`M ${xOf(ids.length - 1) + NODE_W / 2} ${labelH + NODE_H}
-              C ${xOf(ids.length - 1) + NODE_W / 2} ${labelH + NODE_H + 26},
-                ${xOf(cycleTargetIdx) + NODE_W / 2} ${labelH + NODE_H + 26},
-                ${xOf(cycleTargetIdx) + NODE_W / 2} ${labelH + NODE_H + 2}`}
-          className="svg-edge svg-cycle"
-          fill="none"
-          markerEnd={`url(#${markerId})`}
-        />
-      )}
+      {edges}
+      {nulls}
+      {nodes}
+      {labels}
     </svg>
   )
 }

@@ -10,13 +10,14 @@ interface Props {
   heap: Heap
   showIndices?: boolean
   endLabels?: [string, string] // e.g. ["head", "tail"]
+  stepNo?: number
 }
 
 function itemsOf(obj: Props['obj']): Value[] {
   return obj.type === 'array' ? obj.items : obj.elements
 }
 
-export default function ArrayView({ obj, prev, heap, showIndices = true, endLabels }: Props) {
+export default function ArrayView({ obj, prev, heap, showIndices = true, endLabels, stepNo = 0 }: Props) {
   const items = itemsOf(obj)
   const prevItems =
     prev && (prev.type === 'array' || prev.type === 'collection') ? itemsOf(prev as Props['obj']) : null
@@ -51,7 +52,13 @@ export default function ArrayView({ obj, prev, heap, showIndices = true, endLabe
               height={CELL_H}
               className={`cell ${changed ? 'cell-changed' : ''}`}
             />
-            <text x={CELL / 2} y={CELL_H / 2 + 4} textAnchor="middle" className="cell-text">
+            <text
+              key={changed ? `c${stepNo}` : 'c'}
+              x={CELL / 2}
+              y={CELL_H / 2 + 4}
+              textAnchor="middle"
+              className={`cell-text ${changed ? 'cell-pop' : ''}`}
+            >
               {cellText(v)}
             </text>
             {showIndices && (

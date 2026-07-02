@@ -12,13 +12,16 @@ interface Props {
   prevHeap: Heap
   changedHeap: Set<string>
   labelsFor: (id: number) => string[]
+  animMs: number
+  stepNo: number
 }
 
-export default function TreeView({ tree, heap, prevHeap, changedHeap, labelsFor }: Props) {
+export default function TreeView({ tree, heap, prevHeap, changedHeap, labelsFor, animMs, stepNo }: Props) {
   const anyLabels = tree.nodes.some((n) => labelsFor(n.id).length > 0)
   const top = anyLabels ? 30 : 10
   const width = tree.width * SLOT_W + 8
   const height = top + (tree.height - 1) * LEVEL_H + R * 2 + 10
+  const glide = { transition: `transform ${animMs}ms ease` }
 
   const pos = new Map<number, { cx: number; cy: number }>()
   for (const n of tree.nodes) {
@@ -27,7 +30,7 @@ export default function TreeView({ tree, heap, prevHeap, changedHeap, labelsFor 
 
   return (
     <svg width={width} height={height} className="viz-svg">
-      {/* edges first, under the nodes */}
+      {/* edges first, under the nodes (they snap; nodes glide) */}
       {tree.nodes.map((n) => {
         const p = pos.get(n.id)!
         return (['left', 'right'] as const).map((side) => {
@@ -55,19 +58,22 @@ export default function TreeView({ tree, heap, prevHeap, changedHeap, labelsFor 
         const isNew = !(String(n.id) in prevHeap) && Object.keys(prevHeap).length > 0
         const labels = labelsFor(n.id)
         return (
-          <g key={n.id}>
+          <g key={n.id} style={{ transform: `translate(${p.cx}px, ${p.cy}px)`, ...glide }}>
             {labels.length > 0 && (
-              <text x={p.cx} y={p.cy - R - 8} textAnchor="middle" className="svg-pointer">
+              <text x={0} y={-R - 8} textAnchor="middle" className="svg-pointer">
                 {labels.join(', ')}
               </text>
             )}
             <circle
-              cx={p.cx}
-              cy={p.cy}
               r={R}
               className={`node ${changed ? 'node-changed' : ''} ${isNew ? 'node-new' : ''}`}
             />
-            <text x={p.cx} y={p.cy + 4} textAnchor="middle" className="cell-text">
+            <text
+              key={changed ? `t${stepNo}` : 't'}
+              y={4}
+              textAnchor="middle"
+              className={`cell-text ${changed ? 'cell-pop' : ''}`}
+            >
               {nodeLabel(obj) ?? '·'}
             </text>
           </g>
