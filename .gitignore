@@ -1,0 +1,13 @@
+# build artifacts
+backend/tracer/classes/
+backend/tracer/samples/classes/
+backend/tracer/*.ndjson
+*.class
+
+# python
+__pycache__/
+.venv/
+
+# node
+node_modules/
+frontend/dist/
