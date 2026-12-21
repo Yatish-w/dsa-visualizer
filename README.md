@@ -1,12 +1,22 @@
 # DSA Visualizer
 
-Personal web app for visualizing **Java and Python** code execution step-by-step
-(staying.fun style), built for practicing LeetCode/NeetCode problems locally.
+**Watch your Java or Python code run, one line at a time.** Paste a LeetCode solution and step through every line: variables in each stack frame, pointers moving across arrays, and linked lists and trees redrawn as they change.
 
-Paste code (or load a pattern example) → OK → step through every line with nested scope
-cards, value pills that flash on change, pointer markers under array cells (`l`/`r`/`mid`),
-and live diagrams of linked lists and trees. Java traces via JDI; Python via sys.settrace —
-both emit the same step schema.
+![Reversing a linked list, step by step](docs/demo.gif)
+
+## Features
+
+- **Two languages, one view.** Java is traced through the JVM debugger interface (JDI) and Python through `sys.settrace`. Both emit the same step format, so the UI doesn't care which language ran.
+- **Stack frames as cards.** Every call gets its own card with its locals. Recursive calls stay separate, so DFS and backtracking are readable.
+- **Values that flash when they change,** plus pointer markers (`l` / `r` / `mid`) under array cells.
+- **Live data-structure diagrams.** Your own `ListNode` / `TreeNode` classes are drawn as pointer diagrams, and each node keeps its identity across steps.
+- **Real collections, not internals.** `ArrayList`, `HashMap` and `ArrayDeque` show their elements, never their bucket arrays.
+- **Full transport controls.** Play, pause, step forward and back, scrub the timeline, adjust speed, or use ← → and Space.
+- **Sandboxed runs.** Heap cap, wall-clock timeout and step cap, all with sensible defaults.
+
+**Built with:** React · TypeScript · Monaco · Vite · FastAPI · Java (JDI) · Python
+
+![Mid-reversal: two half-lists, stack frames and the step caption](docs/screenshot.png)
 
 ## Architecture
 
@@ -29,8 +39,7 @@ access and rendered as pointer diagrams.
 
 ## Prerequisites
 
-- JDK 21 (Temurin installed at `C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot`;
-  auto-detected via `JAVA_HOME`, `PATH`, or that default location)
+- JDK 21 (auto-detected via `JAVA_HOME` or `PATH`)
 - Python 3.13, Node 24
 
 ## Running
@@ -85,3 +94,11 @@ Known quirks:
 
 Frame `id`s are stable across steps (a shadow stack in the driver), so two recursive frames
 of the same function stay distinguishable — that's what makes DFS/backtracking readable.
+
+## Inspiration
+
+The step-through feel is inspired by [staying.fun](https://staying.fun). This is an independent implementation with its own Java and Python tracers.
+
+## License
+
+[MIT](LICENSE)
